@@ -67,10 +67,15 @@ with tab_upload:
     if uploads:
         from cluster_text.loader import _split_into_records  # noqa: WPS450
 
+        seen: dict[str, int] = {}
         for up in uploads:
+            # Two uploads can share a name (same file name from two folders);
+            # suffix repeats so record ids and the CSV's source stay distinct.
+            seen[up.name] = seen.get(up.name, 0) + 1
+            name = up.name if seen[up.name] == 1 else f"{up.name} ({seen[up.name]})"
             raw = up.read().decode("utf-8", errors="replace")
             for i, rec in enumerate(_split_into_records(raw, split_mode)):
-                documents.append(TextDocument(id=f"{up.name}:{i}", text=rec, source=up.name))
+                documents.append(TextDocument(id=f"{name}:{i}", text=rec, source=name))
 
 with tab_paste:
     pasted = st.text_area(
