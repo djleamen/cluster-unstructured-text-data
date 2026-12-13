@@ -75,6 +75,8 @@ for s in result.summaries:
         print("  •", ex)
 ```
 
+`result.vectorization.matrix` is a SciPy CSR matrix for TF-IDF, so a large corpus never builds a dense documents × 5,000 array, and a dense NumPy array for embeddings.
+
 ## Configuration knobs
 
 | Option | Where | Notes |

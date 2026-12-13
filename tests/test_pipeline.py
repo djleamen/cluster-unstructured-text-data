@@ -149,3 +149,33 @@ def test_sampled_silhouette_many_tiny_clusters_is_bounded_or_unavailable():
 
     # When clusters outnumber the budget the estimate is undefined, not a crash.
     assert _silhouette_safe(X, labels) is None
+
+
+def test_tfidf_stays_sparse_and_matches_dense_results():
+    """TF-IDF is kept as a CSR matrix end to end, with the same clustering,
+    silhouette and exemplars as the densified matrix."""
+    import numpy as np
+    import pytest
+    from scipy import sparse
+    from cluster_text.clustering import _silhouette_safe
+    from cluster_text.summarize import _pick_exemplars, _top_tfidf_keywords
+
+    docs = load_texts(FOOD + TECH + TRAVEL)
+    result = run_pipeline(docs, PipelineConfig(vectorizer="tfidf", n_clusters=3))
+    X = result.vectorization.matrix
+    assert sparse.issparse(X)
+    dense = X.toarray()
+    labels = result.clustering.labels
+
+    assert result.clustering.silhouette == pytest.approx(_silhouette_safe(dense, labels))
+    texts = [d.text for d in docs]
+    for s in result.summaries:
+        idx = np.flatnonzero(labels == s.cluster_id)
+        assert s.exemplars == _pick_exemplars(dense, idx, texts, 3)[1]
+
+    # Keyword ranking reads the same from sparse and dense rows (no ties here).
+    M = np.array([[0.0, 0.3, 0.1, 0.6], [0.2, 0.4, 0.0, 0.5]])
+    names = ["a", "b", "c", "d"]
+    idx = np.array([0, 1])
+    assert _top_tfidf_keywords(sparse.csr_matrix(M), names, idx, 3) == \
+        _top_tfidf_keywords(M, names, idx, 3) == ["d", "b", "a"]

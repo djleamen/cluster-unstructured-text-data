@@ -6,6 +6,8 @@ from typing import Literal
 
 import numpy as np
 
+from .vectorizer import Matrix
+
 Algorithm = Literal["kmeans", "dbscan"]
 
 # Silhouette is O(n^2) in time and memory. Above this many points it is
@@ -14,7 +16,7 @@ Algorithm = Literal["kmeans", "dbscan"]
 SILHOUETTE_SAMPLE_SIZE = 5000
 
 
-def _silhouette(X: np.ndarray, labels: np.ndarray, random_state: int = 42) -> float:
+def _silhouette(X: Matrix, labels: np.ndarray, random_state: int = 42) -> float:
     from sklearn.metrics import silhouette_score
 
     n = X.shape[0]
@@ -69,7 +71,7 @@ class ClusterResult:
     model: object | None = None
 
 
-def _silhouette_safe(X: np.ndarray, labels: np.ndarray) -> float | None:
+def _silhouette_safe(X: Matrix, labels: np.ndarray) -> float | None:
     """Compute silhouette score, returning None when it is not defined."""
     mask = labels != -1
     if mask.sum() < 2:
@@ -84,7 +86,7 @@ def _silhouette_safe(X: np.ndarray, labels: np.ndarray) -> float | None:
 
 
 def run_kmeans(
-    X: np.ndarray,
+    X: Matrix,
     n_clusters: int = 8,
     *,
     random_state: int = 42,
@@ -107,7 +109,7 @@ def run_kmeans(
 
 
 def run_dbscan(
-    X: np.ndarray,
+    X: Matrix,
     eps: float = 0.5,
     min_samples: int = 5,
     *,
@@ -132,7 +134,7 @@ def run_dbscan(
 
 
 def suggest_kmeans_k(
-    X: np.ndarray, k_min: int = 2, k_max: int = 10, random_state: int = 42
+    X: Matrix, k_min: int = 2, k_max: int = 10, random_state: int = 42
 ) -> int:
     """Pick the K with the highest silhouette score in the given range."""
     from sklearn.cluster import KMeans
