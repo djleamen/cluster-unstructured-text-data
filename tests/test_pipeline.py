@@ -179,3 +179,26 @@ def test_tfidf_stays_sparse_and_matches_dense_results():
     idx = np.array([0, 1])
     assert _top_tfidf_keywords(sparse.csr_matrix(M), names, idx, 3) == \
         _top_tfidf_keywords(M, names, idx, 3) == ["d", "b", "a"]
+
+
+def test_same_named_files_get_distinct_ids(tmp_path):
+    """Record ids stay unique when files in different folders share a name."""
+    from cluster_text.loader import load_text_files
+
+    for year in ("2024", "2025"):
+        (tmp_path / "corpus" / year).mkdir(parents=True)
+        (tmp_path / "corpus" / year / "notes.txt").write_text(f"first {year}\nsecond {year}\n")
+    (tmp_path / "corpus" / "top.txt").write_text("only\n")
+
+    ids = [d.id for d in load_text_files([tmp_path / "corpus"])]
+    assert ids == ["2024/notes.txt:0", "2024/notes.txt:1",
+                   "2025/notes.txt:0", "2025/notes.txt:1", "top.txt:0"]
+
+    # Passed directly, a unique file keeps its bare name; colliding names
+    # fall back to the path as given.
+    a = tmp_path / "corpus" / "2024" / "notes.txt"
+    b = tmp_path / "corpus" / "2025" / "notes.txt"
+    top = tmp_path / "corpus" / "top.txt"
+    ids = [d.id for d in load_text_files([a, b, top])]
+    assert len(set(ids)) == len(ids) == 5
+    assert ids[0] == f"{a.as_posix()}:0" and ids[-1] == "top.txt:0"
