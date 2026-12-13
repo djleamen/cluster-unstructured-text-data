@@ -5,13 +5,17 @@ from dataclasses import dataclass
 from typing import Literal, Sequence
 
 import numpy as np
+from scipy import sparse
 
 VectorizerKind = Literal["tfidf", "embedding"]
+
+# TF-IDF stays a sparse CSR matrix; embeddings are a dense array.
+Matrix = np.ndarray | sparse.spmatrix
 
 
 @dataclass
 class VectorizationResult:
-    matrix: np.ndarray
+    matrix: Matrix
     kind: VectorizerKind
     feature_names: list[str] | None = None  # only meaningful for tfidf
     vectorizer: object | None = None         # underlying object (for reuse)
@@ -28,8 +32,9 @@ def vectorize(
 ) -> VectorizationResult:
     """Convert texts into a 2D numeric matrix.
 
-    - ``tfidf``: sparse TF-IDF (returned as dense for downstream simplicity
-      since corpora here are typically modest in size).
+    - ``tfidf``: sparse TF-IDF as a SciPy CSR matrix. Densifying it costs
+      n_docs x max_features floats (600 MB at 15k docs) and slows K-Means,
+      silhouette and DBSCAN, which all take sparse input directly.
     - ``embedding``: dense sentence-transformer embeddings.
     """
     if kind == "tfidf":
@@ -62,7 +67,7 @@ def vectorize(
             )
             X = vec.fit_transform(texts)
         return VectorizationResult(
-            matrix=X.toarray(),
+            matrix=X.tocsr(),
             kind="tfidf",
             feature_names=list(vec.get_feature_names_out()),
             vectorizer=vec,

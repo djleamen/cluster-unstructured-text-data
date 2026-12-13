@@ -4,8 +4,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Sequence
 
-import numpy as np
-
 from .clustering import (
     ClusterResult,
     run_dbscan,
@@ -14,7 +12,7 @@ from .clustering import (
 )
 from .loader import TextDocument
 from .summarize import ClusterSummary, summarize_clusters
-from .vectorizer import VectorizationResult, VectorizerKind, vectorize
+from .vectorizer import Matrix, VectorizationResult, VectorizerKind, vectorize
 
 
 @dataclass
@@ -58,7 +56,7 @@ def run_pipeline(
         kind=cfg.vectorizer,
         embedding_model=cfg.embedding_model,
     )
-    X: np.ndarray = vec.matrix
+    X: Matrix = vec.matrix
 
     if cfg.algorithm == "kmeans":
         if cfg.n_clusters is not None and cfg.n_clusters < 1:

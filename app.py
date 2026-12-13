@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from scipy import sparse
 
 # Make the local src/ importable when running `streamlit run app.py`
 ROOT = Path(__file__).resolve().parent
@@ -127,14 +128,21 @@ if result:
 
     # ----- 2D projection plot ------------------------------------------------
     st.subheader("🗺️ Cluster map (2D projection)")
-    X = result.vectorization.matrix
+    X = result.vectorization.matrix  # sparse CSR for TF-IDF
     try:
         if X.shape[1] > 2:
             from sklearn.decomposition import PCA
 
-            coords = PCA(n_components=2, random_state=42).fit_transform(X)
+            if sparse.issparse(X) and min(X.shape) > 2:
+                # PCA centres sparse input implicitly, but only with arpack.
+                pca = PCA(n_components=2, svd_solver="arpack", random_state=42)
+            else:
+                pca = PCA(n_components=2, random_state=42)
+                if sparse.issparse(X):
+                    X = X.toarray()  # two documents: densifying is free
+            coords = pca.fit_transform(X)
         else:
-            coords = X
+            coords = X.toarray() if sparse.issparse(X) else X
         labels = result.clustering.labels
         df_plot = pd.DataFrame(
             {

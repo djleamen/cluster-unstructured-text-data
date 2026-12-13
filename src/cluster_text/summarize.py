@@ -8,7 +8,7 @@ from typing import Sequence
 import numpy as np
 
 from .clustering import ClusterResult
-from .vectorizer import VectorizationResult
+from .vectorizer import Matrix, VectorizationResult
 
 
 @dataclass
@@ -21,7 +21,7 @@ class ClusterSummary:
 
 
 def _top_tfidf_keywords(
-    X: np.ndarray, feature_names: list[str], member_idx: np.ndarray, top_k: int
+    X: Matrix, feature_names: list[str], member_idx: np.ndarray, top_k: int
 ) -> list[str]:
     mean_vec = X[member_idx].mean(axis=0)
     if mean_vec.ndim > 1:
@@ -47,15 +47,20 @@ def _embedding_keywords(
 
 
 def _pick_exemplars(
-    X: np.ndarray, member_idx: np.ndarray, texts: Sequence[str], n: int
+    X: Matrix, member_idx: np.ndarray, texts: Sequence[str], n: int
 ) -> tuple[list[int], list[str]]:
     """Pick the n points closest to the cluster centroid."""
+    from sklearn.metrics.pairwise import euclidean_distances
+
     if len(member_idx) == 0:
         return [], []
-    centroid = X[member_idx].mean(axis=0)
-    diffs = X[member_idx] - centroid
-    dists = np.linalg.norm(diffs, axis=1)
-    order = np.argsort(dists)[:n]
+    members = X[member_idx]
+    centroid = np.asarray(members.mean(axis=0)).reshape(1, -1)
+    # euclidean_distances takes sparse members without densifying them. Its
+    # expanded formula can leave equidistant members a few ulps apart, so
+    # round before ranking: ties then keep document order.
+    dists = np.round(euclidean_distances(members, centroid).ravel(), 10)
+    order = np.argsort(dists, kind="stable")[:n]
     picked = member_idx[order]
     return picked.tolist(), [texts[i] for i in picked]
 
