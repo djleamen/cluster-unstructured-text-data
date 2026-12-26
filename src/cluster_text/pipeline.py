@@ -4,6 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Sequence
 
+import numpy as np
+from scipy import sparse
+
 from .clustering import (
     ClusterResult,
     run_dbscan,
@@ -40,11 +43,24 @@ class PipelineResult:
     config: PipelineConfig = field(default_factory=PipelineConfig)
 
 
+def _rows_with_terms(X: Matrix) -> np.ndarray:
+    """Indices of the documents that have at least one non-zero feature."""
+    if sparse.issparse(X):
+        return np.flatnonzero(X.getnnz(axis=1))
+    return np.flatnonzero(np.any(X, axis=1))
+
+
 def run_pipeline(
     documents: Sequence[TextDocument],
     config: PipelineConfig | None = None,
 ) -> PipelineResult:
-    """Run the full clustering pipeline on the given documents."""
+    """Run the full clustering pipeline on the given documents.
+
+    Documents that share no vocabulary with the rest get an all-zero TF-IDF
+    vector. They say nothing about each other, but being identical they would
+    form one large "perfect" cluster and inflate the silhouette, so they are
+    left out of the clustering and labelled -1 (noise).
+    """
     if not documents:
         raise ValueError("No documents to cluster.")
     cfg = config or PipelineConfig()
@@ -56,7 +72,10 @@ def run_pipeline(
         kind=cfg.vectorizer,
         embedding_model=cfg.embedding_model,
     )
-    X: Matrix = vec.matrix
+    rows = _rows_with_terms(vec.matrix)
+    if len(rows) == 0:
+        raise ValueError("No usable terms found in the documents.")
+    X: Matrix = vec.matrix[rows]
 
     if cfg.algorithm == "kmeans":
         if cfg.n_clusters is not None and cfg.n_clusters < 1:
@@ -75,6 +94,12 @@ def run_pipeline(
         )
     else:
         raise ValueError(f"Unknown algorithm: {cfg.algorithm!r}")
+
+    if len(rows) < len(documents):
+        labels = np.full(len(documents), -1, dtype=int)
+        labels[rows] = clustering.labels
+        clustering.labels = labels
+        clustering.n_noise = int((labels == -1).sum())
 
     summaries = summarize_clusters(
         texts, ids, vec, clustering,

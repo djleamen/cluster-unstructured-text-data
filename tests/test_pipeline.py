@@ -42,7 +42,7 @@ def test_kmeans_pipeline_runs_and_separates_topics():
 
     assert len(result.documents) == len(FOOD) + len(TECH) + len(TRAVEL)
     assert result.clustering.n_clusters == 3
-    assert len(result.summaries) == 3
+    assert len([s for s in result.summaries if s.cluster_id != -1]) == 3
     # every cluster has at least one keyword and one exemplar
     for s in result.summaries:
         assert s.size > 0
@@ -202,3 +202,88 @@ def test_same_named_files_get_distinct_ids(tmp_path):
     ids = [d.id for d in load_text_files([a, b, top])]
     assert len(set(ids)) == len(ids) == 5
     assert ids[0] == f"{a.as_posix()}:0" and ids[-1] == "top.txt:0"
+
+
+def test_documents_without_shared_terms_are_not_a_cluster():
+    """Documents with an empty TF-IDF vector used to form one large cluster
+    with a flattering silhouette."""
+    import numpy as np
+    import pytest
+
+    docs = load_texts([
+        "red apple pie", "red apple tart", "blue ocean wave", "blue ocean tide",
+        "quantum chromodynamics", "medieval tapestry", "volcanic glass",
+    ])
+    for cfg in (PipelineConfig(n_clusters=2),
+                PipelineConfig(algorithm="dbscan", dbscan_eps=1.0, dbscan_min_samples=2)):
+        result = run_pipeline(docs, cfg)
+        labels = result.clustering.labels
+        assert (labels[4:] == -1).all()
+        assert result.clustering.n_noise == 3
+    result = run_pipeline(docs, PipelineConfig(n_clusters=2))
+    labels = result.clustering.labels
+    assert labels[0] == labels[1] != labels[2] == labels[3]
+    assert result.clustering.n_clusters == 2
+    assert result.clustering.silhouette == pytest.approx(1.0)
+    assert np.sum([s.size for s in result.summaries]) == len(docs)
+
+
+def test_sample_tickets_separate_by_topic():
+    from pathlib import Path
+
+    import numpy as np
+    from sklearn.metrics import adjusted_rand_score
+    from cluster_text.loader import load_text_files
+
+    docs = load_text_files([Path(__file__).parent.parent / "samples" / "tickets.txt"])
+    result = run_pipeline(docs, PipelineConfig(n_clusters=3))
+    labels = result.clustering.labels
+    kept = labels != -1
+    assert kept.sum() >= 22
+    topics = np.repeat([0, 1, 2], 8)
+    assert adjusted_rand_score(topics[kept], labels[kept]) > 0.5
+
+
+def _cli(capsys, *args):
+    from cluster_text.cli import main
+    code = main([str(a) for a in args])
+    return code, capsys.readouterr()
+
+
+def test_cli_reports_bad_input_without_a_traceback(tmp_path, capsys):
+    stop_words = tmp_path / "stop.txt"
+    stop_words.write_text("the and\nof it\n")
+    good = tmp_path / "good.txt"
+    good.write_text("red apple\nred pear\n")
+    for args in ([stop_words], [good, "-k", 0], [good, "--algorithm", "dbscan", "--eps", 0]):
+        code, out = _cli(capsys, *args)
+        assert code == 2
+        assert out.err.startswith("Could not cluster: ")
+
+
+def test_report_is_utf8_and_ignores_a_byte_order_mark(tmp_path, capsys):
+    import json
+
+    src = tmp_path / "in.txt"
+    src.write_bytes("\ufeffcrème brûlée 日本\ncrème caramel\n".encode("utf-8"))
+    report = tmp_path / "out" / "report.json"
+    code, _ = _cli(capsys, src, "-k", 1, "--output", report)
+    assert code == 0
+    raw = report.read_bytes().decode("utf-8")
+    assert "crème" in raw and "\ufeff" not in raw
+    assert json.loads(raw)["n_documents"] == 2
+
+
+def test_cli_survives_a_console_that_cannot_print_the_text(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    src = tmp_path / "in.txt"
+    src.write_text("日本 apple\n日本 pear\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONIOENCODING": "ascii",
+           "PYTHONPATH": str(Path(__file__).parent.parent / "src")}
+    done = subprocess.run([sys.executable, "-m", "cluster_text.cli", str(src), "-k", "1"],
+                          env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr

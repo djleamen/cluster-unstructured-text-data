@@ -17,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 embeddings = ["sentence-transformers>=2.5"]
-ui = ["streamlit>=1.30", "plotly>=5.18"]
+ui = ["streamlit>=1.53", "plotly>=5.18"]
 dev = ["pytest>=7.4"]
 
 [project.scripts]

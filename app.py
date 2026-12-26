@@ -74,7 +74,7 @@ with tab_upload:
             # suffix repeats so record ids and the CSV's source stay distinct.
             seen[up.name] = seen.get(up.name, 0) + 1
             name = up.name if seen[up.name] == 1 else f"{up.name} ({seen[up.name]})"
-            raw = up.read().decode("utf-8", errors="replace")
+            raw = up.read().decode("utf-8-sig", errors="replace")
             for i, rec in enumerate(_split_into_records(raw, split_mode)):
                 documents.append(TextDocument(id=f"{name}:{i}", text=rec, source=name))
 
@@ -111,8 +111,11 @@ if run_clicked and documents:
         embedding_model=embedding_model,
     )
     with st.spinner("Vectorizing and clustering…"):
-        result = run_pipeline(documents, cfg)
-    st.session_state["result"] = result
+        try:
+            st.session_state["result"] = run_pipeline(documents, cfg)
+        except ValueError as exc:  # e.g. only stop words, or a missing extra
+            st.session_state.pop("result", None)
+            st.error(f"Could not cluster: {exc}")
 
 # --------------------------------------------------------------------------- #
 # Results                                                                     #
@@ -123,7 +126,7 @@ if result:
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Documents", len(result.documents))
     col2.metric("Clusters", c.n_clusters)
-    col3.metric("Noise points", c.n_noise)
+    col3.metric("Unclustered", c.n_noise)
     col4.metric("Silhouette", f"{c.silhouette:.3f}" if c.silhouette is not None else "n/a")
 
     # ----- 2D projection plot ------------------------------------------------
@@ -148,27 +151,28 @@ if result:
             {
                 "x": coords[:, 0],
                 "y": coords[:, 1],
-                "cluster": [str(l) for l in labels],
+                "cluster": ["unclustered" if l == -1 else str(l) for l in labels],
                 "text": [d.text[:120] + ("…" if len(d.text) > 120 else "") for d in result.documents],
             }
         )
         fig = px.scatter(
             df_plot, x="x", y="y", color="cluster", hover_data=["text"], height=500
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     except Exception as exc:  # pragma: no cover
         st.warning(f"Could not render projection: {exc}")
 
     # ----- Per-cluster cards -------------------------------------------------
     st.subheader("📂 Clusters")
     for s in sorted(result.summaries, key=lambda x: (-x.size, x.cluster_id)):
-        with st.expander(f"[{s.cluster_id}] Cluster {s.cluster_id} — {s.size} docs", expanded=False):
+        name = "Unclustered" if s.cluster_id == -1 else f"Cluster {s.cluster_id}"
+        with st.expander(f"[{s.cluster_id}] {name} — {s.size} docs", expanded=False):
             if s.keywords:
                 st.markdown("**Top keywords:** " + ", ".join(f"`{k}`" for k in s.keywords))
             if s.exemplars:
                 st.markdown("**Representative examples:**")
                 for ex in s.exemplars:
-                    st.markdown(f"> {ex}")
+                    st.text(ex)  # not markdown: "$5 to $10" would render as LaTeX
             # Note: expanders cannot be nested, so list members directly.
             st.markdown("**All member documents:**")
             members = pd.DataFrame(
@@ -178,7 +182,7 @@ if result:
                     if int(lbl) == s.cluster_id
                 ]
             )
-            st.dataframe(members, use_container_width=True, height=240)
+            st.dataframe(members, width="stretch", height=240)
 
     # ----- Download ---------------------------------------------------------
     st.subheader("⬇️ Export")

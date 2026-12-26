@@ -1,0 +1,24 @@
+I forgot my password and the reset email never arrives.
+Password reset link says it has expired.
+My account is locked after too many login attempts.
+Cannot login, the app says my password is wrong.
+Please unlock my account, I reset the password twice.
+Login code never arrives on my phone.
+How do I change the email address on my account?
+Two factor login keeps rejecting my code.
+I was charged twice on my last invoice.
+The invoice shows the wrong billing address.
+Please refund the duplicate charge on my card.
+My card was declined but I was still charged.
+Where can I download an invoice for last month?
+The refund has not reached my card yet.
+Billing charged me after I cancelled my plan.
+Can you send the invoice to our billing team?
+My package was marked delivered but never came.
+Tracking has not updated and the package is late.
+The courier left my package at the wrong house.
+Delivery is late, where is my order?
+The order arrived damaged, the package was crushed.
+Can I change the delivery date for my order?
+Tracking number for my order does not work.
+Half of my order is missing from the package.

@@ -55,6 +55,10 @@ def vectorize(
         try:
             X = vec.fit_transform(texts)
         except ValueError as exc:
+            if "empty vocabulary" in str(exc):
+                raise ValueError(
+                    "No usable terms found: the documents contain only stop words."
+                ) from exc
             if min_df == 1 or "no terms remain" not in str(exc):
                 raise
             # min_df pruned every term (no term repeats); retry keeping all.
@@ -74,7 +78,13 @@ def vectorize(
         )
 
     if kind == "embedding":
-        from sentence_transformers import SentenceTransformer
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ModuleNotFoundError as exc:
+            raise ValueError(
+                "The embedding vectorizer needs sentence-transformers: "
+                "pip install sentence-transformers"
+            ) from exc
 
         model = SentenceTransformer(embedding_model)
         emb = model.encode(

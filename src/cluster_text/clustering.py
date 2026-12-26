@@ -15,6 +15,11 @@ Algorithm = Literal["kmeans", "dbscan"]
 # corpora (15k docs: ~48s/2.3GB -> a few seconds) at negligible accuracy cost.
 SILHOUETTE_SAMPLE_SIZE = 5000
 
+# K-Means starts from random centres and keeps the best of this many attempts.
+# scikit-learn's "auto" means a single one, which often settles on a poor
+# grouping for sparse text (0.2s instead of 0.03s at 15k documents).
+KMEANS_STARTS = 10
+
 
 def _silhouette(X: Matrix, labels: np.ndarray, random_state: int = 42) -> float:
     from sklearn.metrics import silhouette_score
@@ -63,7 +68,7 @@ def _silhouette(X: Matrix, labels: np.ndarray, random_state: int = 42) -> float:
 class ClusterResult:
     """Result of clustering, including labels and quality metrics."""
     algorithm: Algorithm
-    labels: np.ndarray                  # shape (n_samples,); -1 = noise (DBSCAN)
+    labels: np.ndarray                  # shape (n_samples,); -1 = noise
     n_clusters: int
     n_noise: int = 0
     silhouette: float | None = None
@@ -90,7 +95,7 @@ def run_kmeans(
     n_clusters: int = 8,
     *,
     random_state: int = 42,
-    n_init: int | str = "auto",
+    n_init: int | str = KMEANS_STARTS,
 ) -> ClusterResult:
     """Run K-Means clustering on the given data."""
     from sklearn.cluster import KMeans
@@ -145,7 +150,7 @@ def suggest_kmeans_k(
     for k in range(k_min, k_max + 1):
         if k >= n:
             break
-        labels = KMeans(n_clusters=k, random_state=random_state, n_init="auto").fit_predict(X)
+        labels = KMeans(n_clusters=k, random_state=random_state, n_init=KMEANS_STARTS).fit_predict(X)
         if len(set(labels)) < 2:
             continue
         try:
