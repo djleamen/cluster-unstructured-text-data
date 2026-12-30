@@ -76,14 +76,16 @@ def _report_dict(result) -> dict:
 def _print_human(result) -> None:
     """Print a human-readable summary of the clustering results."""
     c = result.clustering
+    silhouette = "n/a" if c.silhouette is None else f"{c.silhouette:.3f}"
     print(f"\nLoaded {len(result.documents)} documents.")
     print(
         f"Algorithm={c.algorithm}  clusters={c.n_clusters}  noise={c.n_noise}  "
-        f"silhouette={c.silhouette}"
+        f"silhouette={silhouette}"
     )
     print("\n=== Clusters ===")
     for s in sorted(result.summaries, key=lambda x: (-x.size, x.cluster_id)):
-        print(f"\n[{s.cluster_id}] Cluster {s.cluster_id}  (size={s.size})")
+        name = "Unclustered" if s.cluster_id == -1 else f"Cluster {s.cluster_id}"
+        print(f"\n[{s.cluster_id}] {name}  (size={s.size})")
         if s.keywords:
             print(f"  keywords: {', '.join(s.keywords[:10])}")
         for ex in s.exemplars[:2]:
@@ -96,6 +98,10 @@ def _print_human(result) -> None:
 def main(argv: list[str] | None = None) -> int:
     """Main entry point for the command-line interface."""
     args = _build_parser().parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        # Consoles that are not UTF-8 (Windows, LC_ALL=C) must not crash on
+        # the documents' own characters
+        sys.stdout.reconfigure(errors="replace")
     try:
         docs = load_text_files(args.paths, split_mode=args.split)
     except FileNotFoundError as exc:
@@ -113,12 +119,19 @@ def main(argv: list[str] | None = None) -> int:
         dbscan_min_samples=args.min_samples,
         embedding_model=args.embedding_model,
     )
-    result = run_pipeline(docs, cfg)
+    try:
+        result = run_pipeline(docs, cfg)
+    except ValueError as exc:  # bad option value, or nothing to cluster on
+        print(f"Could not cluster: {exc}", file=sys.stderr)
+        return 2
     _print_human(result)
 
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(_report_dict(result), indent=2))
+        args.output.write_text(
+            json.dumps(_report_dict(result), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
         print(f"\nReport written to {args.output}")
     return 0
 

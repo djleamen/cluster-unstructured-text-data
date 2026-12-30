@@ -40,7 +40,7 @@ def _split_into_records(raw: str, mode: str) -> list[str]:
 def load_text_files(
     paths: Iterable[str | Path],
     split_mode: str = "line",
-    encoding: str = "utf-8",
+    encoding: str = "utf-8-sig",  # plain UTF-8, minus a BOM if there is one
 ) -> list[TextDocument]:
     """Load text records from one or more files / directories.
 

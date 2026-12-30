@@ -4,4 +4,4 @@ scikit-learn>=1.4
 scipy>=1.6
 sentence-transformers>=2.5
 plotly>=5.18
-streamlit>=1.30
+streamlit>=1.53
